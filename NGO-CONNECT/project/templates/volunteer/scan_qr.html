@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Scan Attendance QR - Volunteer{% endblock %}
+{% block content %}
+<section class="min-h-screen flex items-center justify-center bg-gradient-to-br from-purple-50 via-white to-pink-50 py-24 px-4">
+  <div class="w-full max-w-2xl">
+    <div class="bg-white shadow-2xl rounded-2xl border border-gray-100 p-6 card-elevated">
+      <div class="flex items-center justify-between mb-4">
+        <h1 class="text-2xl font-semibold text-[#1F2B5B] flex items-center gap-2">
+          <i class="fa-solid fa-camera"></i> Scan Attendance QR
+        </h1>
+        <a href="{{ url_for('volunteer_dashboard') }}" class="btn btn-outline-secondary">Back</a>
+      </div>
+      <p class="text-gray-500 mb-4">Point your camera at the QR shown by the NGO organizer to check-in.</p>
+      <div id="qr-reader" style="width: 100%; max-width: 640px; margin: 0 auto;"></div>
+      <div id="qr-status" class="text-center text-sm text-gray-500 mt-4"></div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block extra_js %}
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+(function(){
+  const statusEl = document.getElementById('qr-status');
+  let html5QrCode = null;
+
+  function setStatus(txt){ if(statusEl){ statusEl.textContent = txt; } }
+
+  function isAttendUrl(text){
+    try {
+      const url = new URL(text, window.location.origin);
+      return /\/attend($|\?)/.test(url.pathname);
+    } catch(e){
+      return false;
+    }
+  }
+
+  function onScanSuccess(decodedText){
+    if(isAttendUrl(decodedText)){
+      setStatus('QR Code detected! Redirecting...');
+      stopCamera();
+      window.location.href = decodedText;
+    } else {
+      setStatus('QR recognized but not an attendance link: ' + decodedText.substring(0, 50));
+    }
+  }
+
+  function stopCamera() {
+    if (html5QrCode) {
+      try {
+        html5QrCode.stop().catch(() => {});
+      } catch(e) {}
+    }
+  }
+
+  // Initialize camera scanner
+  async function initCameraScanner(){
+    setStatus('Initializing camera scanner...');
+    
+    if (!window.Html5Qrcode) {
+      setStatus('QR scanner library not loaded. Please refresh the page.');
+      return;
+    }
+
+    try {
+      html5QrCode = new Html5Qrcode('qr-reader');
+      const config = { 
+        fps: 10, 
+        qrbox: { width: 250, height: 250 },
+        aspectRatio: 1.0
+      };
+      
+      const devices = await Html5Qrcode.getCameras();
+      if (devices && devices.length > 0) {
+        const cameraId = devices.find(d => d.label.toLowerCase().includes('back')) || devices[0];
+        await html5QrCode.start(
+          cameraId.id, 
+          config, 
+          onScanSuccess, 
+          () => {} // ignore scan failures
+        );
+        setStatus('Camera ready - point at QR code');
+      } else {
+        setStatus('No cameras found. Please check camera permissions.');
+      }
+    } catch(e) {
+      setStatus('Camera access failed: ' + e.message);
+    }
+  }
+
+  // Cleanup on page unload
+  window.addEventListener('beforeunload', stopCamera);
+
+  // Start scanner
+  initCameraScanner();
+})();
+</script>
+{% endblock %}
